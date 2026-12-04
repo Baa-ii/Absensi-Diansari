@@ -111,7 +111,7 @@ function dayInfo(e,ds){
   const dow=pd(ds).getDay();
   /* mode hari: biasa | jam (Sabtu: jam biasa terbatas, sisanya lembur) | libur (masuk = lembur penuh) */
   let wm='biasa';
-  if(rot){if(dow===6)wm=sh.sm||'biasa';else if(dow===0){const m=sh.mm||'biasa';wm=m==='ikut'?(satWorked(e,ds)?'libur':'biasa'):m}}
+  if(rot){if(dow===6)wm=sh.sm||'biasa';else if(dow===0){const m=sh.mm||'biasa';wm=m==='ikut'?(satWorked(e,ds)?'libur':'biasa'):m}}else if(dow===6&&!hol)wm=sh.sm||'biasa';
   const night=isNight(sh),inM=toMin(r.in),outM=toMin(r.out)+(r.nd?1440:0),sEnd=toMin(sh.end)+(night?1440:0);
   const complete=r.n>1&&inM!=null&&outM-inM>=30;
   let status,late=0;
@@ -119,8 +119,9 @@ function dayInfo(e,ds){
   else if(r.in){
     if(!complete)status='Tidak lengkap';
     else if(!hol&&wm==='biasa'&&inM>toMin(sh.start)+S.set.tol){status='Terlambat';late=inM-toMin(sh.start)}
+    else if(!rot&&!hol&&wm==='jam'&&sh.sa&&inM>toMin(sh.sa)+S.set.tol){status='Terlambat';late=inM-toMin(sh.sa)}
     else status='Hadir';
-  }else status=rot?((dow===0||dow===6)?(ds<TODAY?'Libur':'—'):(ds<TODAY?'Tanpa scan':'—')):hol?'Libur':(ds<TODAY?'Alpa':'—');
+  }else status=rot?((dow===0||dow===6)?(ds<TODAY?'Libur':'—'):(ds<TODAY?'Tanpa scan':'—')):hol?'Libur':(dow===6&&wm==='libur')?(ds<TODAY?'Libur':'—'):(ds<TODAY?'Alpa':'—');
   let ot=0;
   if(complete&&!r.ov){
     if(hol){let w=outM-inM;if(w>300)w-=60;ot=w>=S.set.minOT?w:0}
