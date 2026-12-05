@@ -93,7 +93,7 @@ function shiftOf(e){return S.set.shifts.find(x=>x.id===e.shift)||S.set.shifts[0]
 function isNight(sh){return toMin(sh.end)<=toMin(sh.start)}
 const dur=s=>(toMin(s.end)-toMin(s.start)+1440)%1440;
 const rateOf=e=>e&&e.rate>0?e.rate:S.set.rate;
-const rateFor=(spl,e)=>{const x=spl&&spl.rates&&e?+spl.rates[e.id]:0;return x>0?x:rateOf(e)};
+const rateFor=(spl,e)=>{if(spl&&e&&spl.tots){const t=+spl.tots[e.id];if(t>0){const d=dur(spl);if(d>0)return t*60/d}}const x=spl&&spl.rates&&e?+spl.rates[e.id]:0;return x>0?x:rateOf(e)};
 function isHoliday(ds){const dow=pd(ds).getDay();return S.set.holidays.includes(ds)||dow===0||(dow===6&&!S.set.sat)}
 /* shift yang berlaku untuk sebuah departemen: shift milik departemen itu, kalau tidak ada pakai shift Umum */
 function shiftPool(dept){const rs=S.set.shifts.filter(s=>s.rot),own=dept?rs.filter(s=>s.dept===dept):[];if(own.length)return own;const gen=rs.filter(s=>!s.dept);return gen.length?gen:(rs.length?rs:S.set.shifts)}

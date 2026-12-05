@@ -55,7 +55,7 @@ const rekapData=()=>{const RD=rangeDays(),rows=S.emps.filter(matchQ).map(e=>({e,
   const dh=['Nama','ID','Departemen','Penyedia','Tanggal','Hari','Status','Shift','Masuk','Pulang','Telat (menit)','Lembur dibayar (jam)','Tarif/jam dipakai (Rp)','Estimasi lembur (Rp)','Tunjangan shift (Rp)','Potongan (Rp)','Keterangan'];
   const Dl=[dh];rows.forEach(({e})=>RD.forEach(ds=>{const i=dayInfo(e,ds),r=i.r;if(i.status==='—'||(i.status==='Libur'&&!r.in))return;
     const ket=i.status==='Tanpa scan'?'Belum dikonfirmasi (cek: libur, izin, atau alpa)':i.status==='Tidak lengkap'?'Scan hanya sekali (lupa scan masuk atau pulang)'+(i.pot?', dipotong '+rp(i.pot):''):r.ov?'Status diatur manual':'';
-    Dl.push([e.name,e.id,e.dept,e.os||'Karyawan sendiri',ds,HR[pd(ds).getDay()],i.status+(r.ov?' (manual)':''),i.sh.name,r.in||'',r.out&&r.n>1?r.out:'',i.late||'',Math.round(i.paid/60*100)/100,i.paid?i.rt:'',Math.round(i.amt),i.tj,i.pot,ket])}));
+    Dl.push([e.name,e.id,e.dept,e.os||'Karyawan sendiri',ds,HR[pd(ds).getDay()],i.status+(r.ov?' (manual)':''),i.sh.name,r.in||'',r.out&&r.n>1?r.out:'',i.late||'',Math.round(i.paid/60*100)/100,i.paid?Math.round(i.rt):'',Math.round(i.amt),i.tj,i.pot,ket])}));
   return {A,Dl}};
 ACT.xlsrekap=()=>{const {A,Dl}=rekapData();
   if(!window.XLSX){copyText(A.map(r=>r.join('\t')).join('\n'),'Pustaka Excel belum termuat, data disalin: tempel di Excel');return}
