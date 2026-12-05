@@ -93,6 +93,7 @@ function shiftOf(e){return S.set.shifts.find(x=>x.id===e.shift)||S.set.shifts[0]
 function isNight(sh){return toMin(sh.end)<=toMin(sh.start)}
 const dur=s=>(toMin(s.end)-toMin(s.start)+1440)%1440;
 const rateOf=e=>e&&e.rate>0?e.rate:S.set.rate;
+const rateFor=(spl,e)=>{const x=spl&&spl.rates&&e?+spl.rates[e.id]:0;return x>0?x:rateOf(e)};
 function isHoliday(ds){const dow=pd(ds).getDay();return S.set.holidays.includes(ds)||dow===0||(dow===6&&!S.set.sat)}
 /* shift yang berlaku untuk sebuah departemen: shift milik departemen itu, kalau tidak ada pakai shift Umum */
 function shiftPool(dept){const rs=S.set.shifts.filter(s=>s.rot),own=dept?rs.filter(s=>s.dept===dept):[];if(own.length)return own;const gen=rs.filter(s=>!s.dept);return gen.length?gen:(rs.length?rs:S.set.shifts)}
@@ -139,7 +140,7 @@ function dayInfo(e,ds){
   }
   const pot=(status==='Tidak lengkap'&&ds<TODAY)?(+S.set.pot||0):0;
   let un=false;if(rot&&r.in&&!r.shov){const st=[toMin(sh.start)];if(dow===6&&sh.sm==='jam'&&sh.sa)st.push(toMin(sh.sa));un=Math.min(...st.map(m=>Math.abs(((inM-m+720)%1440+1440)%1440-720)))>120}
-  return {r,hol,sh,rot,wm,status,late,ot,spl,paid,flag,tj,pot,un,amt:paid/60*rateOf(e)};
+  return {r,hol,sh,rot,wm,status,late,ot,spl,paid,flag,tj,pot,un,rt:rateFor(spl,e),amt:paid/60*rateFor(spl,e)};
 }
 /* hari kerja tanpa scan karyawan bergilir yang belum dikonfirmasi */
 function noScanList(days,pred){const out=[];S.emps.forEach(e=>{if(e.off||!pred(e))return;days.forEach(ds=>{if(dayInfo(e,ds).status==='Tanpa scan')out.push({e,ds})})});return out.sort((a,b)=>a.ds<b.ds?-1:a.ds>b.ds?1:a.e.name.localeCompare(b.e.name))}
@@ -157,7 +158,7 @@ function recap(e,days){
   return o;
 }
 const pillCls=s=>({'Hadir':'good','Terlambat':'warn','Tidak lengkap':'warn','Alpa':'bad','Izin':'info','Sakit':'info','Cuti':'info','Dinas Luar':'info'}[s]||'');
-const splCost=(s,EM)=>s.emps.reduce((a,id)=>a+rateOf(EM.get(id)),0)*dur(s)/60;
+const splCost=(s,EM)=>s.emps.reduce((a,id)=>a+rateFor(s,EM.get(id)||{id}),0)*dur(s)/60;
 const EMap=()=>new Map(S.emps.map(e=>[e.id,e]));
 
 /* ---------- state tampilan yang dibawa antar halaman ---------- */

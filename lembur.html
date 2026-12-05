@@ -48,7 +48,7 @@ function xlSPL(){
   A.push([]);A.push([lab,'','','',cnt.reduce((a,s)=>a+dur(s)/60,0),'',cnt.reduce((a,s)=>a+s.emps.length,0),Math.round(cnt.reduce((a,s)=>a+splCost(s,EM),0))]);
   const B=[['Nomor SPL','Tanggal shift','Jam','ID','Nama','Departemen','Tarif/jam (Rp)','Jam SPL','Nominal maks. (Rp)','Status']];
   let tj=0,tn=0;
-  cnt.forEach(s=>s.emps.forEach(id=>{const e=EM.get(id)||{name:'(tidak ada)',dept:''},h=dur(s)/60,n=Math.round(h*rateOf(e));tj+=h;tn+=n;B.push([s.id,s.date,s.start+'-'+s.end,id,e.name,e.dept,rateOf(e),h,n,s.status])}));
+  cnt.forEach(s=>s.emps.forEach(id=>{const e=EM.get(id)||{name:'(tidak ada)',dept:''},h=dur(s)/60,rt=rateFor(s,{...e,id}),n=Math.round(h*rt);tj+=h;tn+=n;B.push([s.id,s.date,s.start+'-'+s.end,id,e.name,e.dept,rt,h,n,s.status])}));
   B.push([]);B.push([lab,'','','','','','',tj,tn]);
   return {A,B};
 }
@@ -63,23 +63,35 @@ ACT.xlspl=()=>{
   try{XLSX.writeFile(wb,'spl-'+TODAY+'.xlsx');toast('File Excel dibuat')}catch(e){copyText(A.map(r=>r.join('\t')).join('\n'),'Tersalin, tempel di Excel')}
 };
 
-let pick={sel:new Set(),q:''};
+let pick={sel:new Set(),q:'',rates:{}};
+LIVE.add('plrate');LIVE.add('spltime');
 function pickList(){
   const dp=($('#spl-dept')||{}).value||'';
   const rows=S.emps.filter(e=>((e.ot&&!e.off)||pick.sel.has(e.id))&&(!dp||e.dept===dp)&&(!pick.q||(e.name+e.id).toLowerCase().includes(pick.q.toLowerCase()))).slice(0,80);
   return rows.map(e=>`<label><input type="checkbox" data-bind="pick" data-id="${esc(e.id)}" ${pick.sel.has(e.id)?'checked':''}><span><b>${esc(e.name)}</b> <span class="muted">${esc(e.id)} · ${esc(e.dept)}${e.pos?' · '+esc(e.pos):''}</span></span></label>`).join('')||'<div class="empty">Tidak ada karyawan berhak lembur yang cocok.</div>';
 }
+function splDurNow(){const a=($('#spl-start')||{}).value,b=($('#spl-end')||{}).value;return a&&b?dur({start:a,end:b}):0}
+function rateList(){
+  const EM=EMap(),ids=[...pick.sel];if(!ids.length)return '<div class="empty">Pilih karyawan dulu.</div>';
+  const h=splDurNow()/60,rv=id=>+pick.rates[id]>0?+pick.rates[id]:rateOf(EM.get(id)||{id});
+  const rows=ids.map(id=>{const e=EM.get(id)||{id,name:'(sudah dihapus)',dept:''};return `<tr><td><b>${esc(e.name)}</b><br><span class="muted">${esc(id)} · ${esc(e.dept)}</span></td><td class="n"><input type="number" min="0" step="500" inputmode="numeric" style="width:104px" data-bind="plrate" data-id="${esc(id)}" value="${pick.rates[id]>0?pick.rates[id]:''}" placeholder="${rateOf(e)}" aria-label="Tarif per jam ${esc(e.name)}"></td><td class="n mono" id="plt-${esc(id)}">${rp(Math.round(rv(id)*h))}</td></tr>`}).join('');
+  const tot=ids.reduce((a,id)=>a+rv(id),0)*h;
+  return `<div class="scroll" style="max-height:240px"><table><thead><tr><th>Karyawan</th><th class="n">Tarif/jam (Rp)</th><th class="n">Total</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="2"><b>Total semua</b> <span class="muted">(${ids.length} orang × ${fmtH(h*60)} jam)</span></td><td class="n"><b id="pl-tot">${rp(Math.round(tot))}</b></td></tr></tfoot></table></div>`;
+}
+function rateTot(){const EM=EMap(),h=splDurNow()/60;let t=0;pick.sel.forEach(id=>{const r=+pick.rates[id]>0?+pick.rates[id]:rateOf(EM.get(id)||{id});t+=r*h;const c=document.getElementById('plt-'+id);if(c)c.textContent=rp(Math.round(r*h))});const c=$('#pl-tot');if(c)c.textContent=rp(Math.round(t))}
+function rateRefresh(){const c=$('#ratelist');if(c)c.innerHTML=rateList()}
 function newSplModal(id){
   const ed=id?S.spl.find(x=>x.id===id):null;ui.editSpl=ed?ed.id:null;
-  pick={sel:new Set(ed?ed.emps:[]),q:''};
+  pick={sel:new Set(ed?ed.emps:[]),q:'',rates:{...((ed&&ed.rates)||{})}};
   const elig=[...new Set(S.emps.filter(e=>(e.ot&&!e.off)||pick.sel.has(e.id)).map(e=>e.dept))].sort();
   modal(`<div class="tb" style="padding:0"><h1>${ed?'Edit SPL':'Buat SPL'}</h1><button class="btn" data-act="closemodal">Tutup</button></div>
-  <div class="form"><label class="f">Tanggal shift dimulai<input type="date" id="spl-date" value="${ed?ed.date:TODAY}"></label><label class="f">Mulai<input type="time" id="spl-start" value="${ed?ed.start:'17:00'}"></label><label class="f">Selesai<input type="time" id="spl-end" value="${ed?ed.end:'20:00'}"></label></div>
+  <div class="form"><label class="f">Tanggal shift dimulai<input type="date" id="spl-date" value="${ed?ed.date:TODAY}"></label><label class="f">Mulai<input type="time" data-bind="spltime" id="spl-start" value="${ed?ed.start:'17:00'}"></label><label class="f">Selesai<input type="time" data-bind="spltime" id="spl-end" value="${ed?ed.end:'20:00'}"></label></div>
   <p class="sub" style="margin-top:-8px">Untuk lembur yang melewati tengah malam, isi jam selesai hari berikutnya dan tanggal shift dimulai.</p>
   <label class="f">Pekerjaan / alasan<textarea id="spl-reason" rows="2" placeholder="Contoh: mengejar target produksi">${ed?esc(ed.reason):''}</textarea></label>
   <label class="f">Keterangan / disetujui oleh (opsional)<input type="text" id="spl-note" value="${ed?esc(ed.note||''):''}" placeholder="Contoh: disetujui Kepala Produksi, SPL kertas no. 123"></label>
   <div><div class="tools" style="margin-bottom:8px"><strong>Karyawan</strong><span class="muted" id="spl-count">${pick.sel.size} dipilih</span><select id="spl-dept" data-bind="spldept"><option value="">Semua departemen</option>${elig.map(d=>`<option>${esc(d)}</option>`).join('')}</select><input type="text" id="spl-q" data-bind="splq" placeholder="Cari"><button class="btn sm" data-act="pickall">Pilih semua yang tampil</button></div>
   <div class="pick" id="picklist">${pickList()}</div><p class="sub">Hanya karyawan aktif yang berhak lembur yang muncul.</p></div>
+  <div><div class="tools" style="margin-bottom:8px"><strong>Tarif lembur per jam</strong></div><div id="ratelist">${rateList()}</div><p class="sub">Isi kalau tarif orang ini berbeda untuk SPL ini (misalnya Rp30.000). Tarif ini dipakai untuk menghitung lembur di Rekap. Kosongkan untuk memakai tarif dari menu Karyawan.${ed?' <b>Mengubah SPL yang sudah disetujui ikut mengubah Rekap tanggal tersebut.</b>':''}</p></div>
   <div id="spl-err" style="color:var(--bad)"></div>
   <div class="tools" style="justify-content:flex-end"><button class="btn" data-act="closemodal">Batal</button><button class="btn primary" data-act="savespl">${ed?'Simpan perubahan':'Simpan SPL'}</button></div>`);
 }
@@ -89,10 +101,11 @@ function saveSpl(){
   if(en===st)return err('Jam selesai tidak boleh sama dengan jam mulai.');
   if(!reason)return err('Isi pekerjaan atau alasan lembur.');
   if(!pick.sel.size)return err('Pilih minimal satu karyawan.');
-  const ids=[...pick.sel],EM=EMap(),dset=new Set(ids.map(id=>(EM.get(id)||{dept:'-'}).dept)),mo=date.slice(0,7);
-  if(ui.editSpl){const s=S.spl.find(x=>x.id===ui.editSpl);Object.assign(s,{date,start:st,end:en,reason,dept:dset.size===1?[...dset][0]:'Beberapa departemen',emps:ids,note:$('#spl-note').value.trim(),ed:new Date().toLocaleString('id-ID')});ui.editSpl=null;save();closeAll();render();toast('SPL diperbarui');return}
+  const ids=[...pick.sel],EM=EMap(),dset=new Set(ids.map(id=>(EM.get(id)||{dept:'-'}).dept)),mo=date.slice(0,7),rates={};
+  ids.forEach(id=>{const v=+pick.rates[id];if(v>0&&v!==rateOf(EM.get(id)||{id}))rates[id]=v});
+  if(ui.editSpl){const s=S.spl.find(x=>x.id===ui.editSpl);Object.assign(s,{date,start:st,end:en,reason,dept:dset.size===1?[...dset][0]:'Beberapa departemen',emps:ids,rates,note:$('#spl-note').value.trim(),ed:new Date().toLocaleString('id-ID')});ui.editSpl=null;save();closeAll();render();toast('SPL diperbarui');return}
   const n=S.spl.filter(s=>s.date.slice(0,7)===mo).length+1;
-  S.spl.push({id:`SPL/${mo.slice(0,4)}/${mo.slice(5)}/${String(n).padStart(3,'0')}`,date,start:st,end:en,reason,dept:dset.size===1?[...dset][0]:'Beberapa departemen',emps:ids,note:$('#spl-note').value.trim(),at:new Date().toLocaleString('id-ID'),status:'Disetujui'});
+  S.spl.push({id:`SPL/${mo.slice(0,4)}/${mo.slice(5)}/${String(n).padStart(3,'0')}`,date,start:st,end:en,reason,dept:dset.size===1?[...dset][0]:'Beberapa departemen',emps:ids,rates,note:$('#spl-note').value.trim(),at:new Date().toLocaleString('id-ID'),status:'Disetujui'});
   save();closeAll();ui.splTab='Semua';render();toast('SPL disimpan');
 }
 const SUBS={'semua':'Semua','dibatalkan':'Dibatalkan'};
@@ -108,10 +121,12 @@ Object.assign(ACT,{
   restorespl(a){S.spl.find(x=>x.id===a.dataset.id).status='Disetujui';save();render();toast('SPL diaktifkan lagi')},
   splreset(){ui.sf='';ui.st='';ui.sby='';ui.ss='new';ui.page=0;render()},
   newspl(){newSplModal()},savespl(){saveSpl()},
-  pickall(){document.querySelectorAll('#picklist input').forEach(i=>{pick.sel.add(i.dataset.id);i.checked=true});$('#spl-count').textContent=pick.sel.size+' dipilih'}
+  pickall(){document.querySelectorAll('#picklist input').forEach(i=>{pick.sel.add(i.dataset.id);i.checked=true});$('#spl-count').textContent=pick.sel.size+' dipilih';rateRefresh()}
 });
 Object.assign(BIND,{
-  pick(t){t.checked?pick.sel.add(t.dataset.id):pick.sel.delete(t.dataset.id);$('#spl-count').textContent=pick.sel.size+' dipilih'},
+  pick(t){t.checked?pick.sel.add(t.dataset.id):pick.sel.delete(t.dataset.id);$('#spl-count').textContent=pick.sel.size+' dipilih';rateRefresh()},
+  plrate(t){const v=Math.max(0,Math.round(+t.value||0));if(v>0)pick.rates[t.dataset.id]=v;else delete pick.rates[t.dataset.id];rateTot()},
+  spltime(){rateTot()},
   spldept(){$('#picklist').innerHTML=pickList()},
   splfrom(t){ui.sf=t.value;ui.page=0;refresh()},
   splto(t){ui.st=t.value;ui.page=0;refresh()},

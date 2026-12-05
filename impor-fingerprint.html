@@ -43,7 +43,7 @@ function impBox(){
       <label class="f">Tanggal & waktu<select data-bind="map" data-k="dt">${colOpts(im,im.map.dt)}</select></label>
       <label class="f">Jam terpisah (opsional)<select data-bind="map" data-k="tm">${colOpts(im,im.map.tm,'Tidak ada')}</select></label></div>
     ${r?`<div class="stats"><div class="stat"><b>${r.valid}</b><span>Scan terbaca</span></div><div class="stat ${r.bad?'w':''}"><b>${r.bad}</b><span>Baris dilewati</span></div><div class="stat"><b>${r.ids.size}</b><span>Karyawan</span></div><div class="stat ${r.unknown?'w':''}"><b>${r.unknown}</b><span>ID belum terdaftar</span></div><div class="stat"><b>${r.groups.size}</b><span>Hari-orang</span></div></div>
-    ${im.wide?'<p class="sub">Format dengan kolom Scan 1\u20134 terdeteksi: setiap kolom Scan dibaca sebagai satu scan. Kolom ID/PIN dipakai sebagai ID karyawan; ganti di pilihan ID bila daftar karyawan Anda memakai kolom lain (misalnya NIP).</p>':''}${r.auto&&r.auto.size?`<p class="sub">${r.auto.size} karyawan baru ditandai <b>bergilir</b> berdasarkan NIP (bukan kantor) atau pola jam scan. Karyawan dengan NIP angka saja atau ADM otomatis menjadi orang kantor (jadwal tetap, shift Kantor). Semua bisa diubah di menu Karyawan.</p>`:''}<p class="sub">Periode ${r.min?fmtDate(r.min)+' sampai '+fmtDate(r.max):'—'}. Masuk = scan pertama, pulang = scan terakhir; scan tunggal ditandai "Tidak lengkap". Untuk karyawan shift malam dan bergilir, scan dikelompokkan per giliran kerja dan shift ditentukan dari jam masuk.${r.unknown?' ID yang belum terdaftar ditambahkan sebagai karyawan baru dengan jadwal tetap Kantor. Sebaiknya impor daftar karyawan dulu.':''}</p>
+    ${im.wide?'<p class="sub">Format dengan kolom Scan 1\u20134 terdeteksi: setiap kolom Scan dibaca sebagai satu scan. Kolom ID/PIN dipakai sebagai ID karyawan; ganti di pilihan ID bila daftar karyawan Anda memakai kolom lain (misalnya NIP).</p>':''}${r.auto&&r.auto.size?`<p class="sub">${r.auto.size} karyawan baru ditandai <b>bergilir</b> berdasarkan NIP (bukan kantor) atau pola jam scan. Karyawan dengan NIP angka saja atau ADM otomatis menjadi orang kantor (jadwal tetap, shift Kantor). Semua bisa diubah di menu Karyawan.</p>`:''}${r.sus&&r.sus.length?`<p class="sub" style="color:var(--bad)"><b>Cek jadwal:</b> ${r.sus.slice(0,8).map(esc).join(', ')}${r.sus.length>8?' dan '+(r.sus.length-8)+' lainnya':''} berstatus Tetap, tetapi pola scan-nya terlihat seperti shift malam. Ubah ke Bergilir di menu Karyawan dulu, lalu impor lagi, supaya jam masuk malam dan pulang pagi dipasangkan benar.</p>`:''}<p class="sub">Periode ${r.min?fmtDate(r.min)+' sampai '+fmtDate(r.max):'—'}. Masuk = scan pertama, pulang = scan terakhir; scan tunggal ditandai "Tidak lengkap". Untuk karyawan shift malam dan bergilir, scan dikelompokkan per giliran kerja dan shift ditentukan dari jam masuk.${r.unknown?' ID yang belum terdaftar ditambahkan sebagai karyawan baru dengan jadwal tetap Kantor. Sebaiknya impor daftar karyawan dulu.':''}</p>
     <div class="tools"><button class="btn primary" data-act="applyimp" ${r.valid?'':'disabled'}>Terapkan ke absensi</button><button class="btn" data-act="cancelimp">Batal</button></div>`:''}
   </section>`;
 }
@@ -99,19 +99,20 @@ function analyze(){
     valid++;if(m.name>=0&&r[m.name])names[id]=String(r[m.name]).trim();if(m.nip>=0&&r[m.nip])nips[id]=String(r[m.nip]).trim();if(m.dept>=0&&String(r[m.dept]??'').trim())depts[id]=String(r[m.dept]).trim();if(m.pos>=0&&String(r[m.pos]??'').trim())poss[id]=String(r[m.pos]).trim();
     (per[id]=per[id]||[]).push(dayNum(p.date)*1440+toMin(p.time));
   });
-  const EM=EMap(),groups=new Map(),ids=new Set(Object.keys(per)),auto=new Set();
+  const EM=EMap(),groups=new Map(),ids=new Set(Object.keys(per)),auto=new Set(),plain=new Set();
   const add=(id,dn,a,b,n)=>{const k=id+'|'+numDate(dn),g=groups.get(k);if(!g)groups.set(k,{a,b,n});else{g.a=Math.min(g.a,a);g.b=Math.max(g.b,b);g.n+=n}};
   ids.forEach(id=>{
     const arr=per[id].sort((x,y)=>x-y),e=EM.get(id);let sess=e&&(e.sched==='bergilir'||isNight(shiftOf(e)));
     const kd=kindOfNip(nips[id]);if(!e&&kd==='gilir'){sess=true;auto.add(id)}else if(!e&&kd==='kantor'){sess=false}else if(!e){const f={};arr.forEach(v=>{const dn=Math.floor(v/1440),t=v-dn*1440;if(f[dn]==null||t<f[dn])f[dn]=t});if(Object.values(f).filter(t=>t>=780||t<300).length>=2){sess=true;auto.add(id)}}
-    if(!sess){arr.forEach(v=>{const dn=Math.floor(v/1440),t=v-dn*1440;add(id,dn,t,t,1)});return}
+    if(!sess){if(e&&e.sched==='tetap')plain.add(id);arr.forEach(v=>{const dn=Math.floor(v/1440),t=v-dn*1440;add(id,dn,t,t,1)});return}
     let start=arr[0],prev=arr[0],cnt=1;
     const flush=()=>{const dn=Math.floor(start/1440);add(id,dn,start-dn*1440,prev-dn*1440,cnt)};
-    for(let i=1;i<arr.length;i++){if(arr[i]-prev>600){flush();start=arr[i];cnt=0}prev=arr[i];cnt++}
+    for(let i=1;i<arr.length;i++){if(arr[i]-prev>720){flush();start=arr[i];cnt=0}prev=arr[i];cnt++}
     flush();
   });
   let min='',max='';groups.forEach((g,k)=>{const d=k.split('|')[1];if(!min||d<min)min=d;if(!max||d>max)max=d});
-  im.res={valid,bad,ids,groups,names,nips,depts,poss,auto,min,max,unknown:[...ids].filter(i=>!EM.has(i)).length};
+  const sus=[];plain.forEach(id=>{let c=0;groups.forEach((g,k)=>{if(k.split('|')[0]===id&&((g.b-g.a>870)||(g.a===g.b&&g.a>=1200)))c++});if(c>=2){const x=EM.get(id);sus.push((x&&x.name)||id)}});
+  im.res={valid,bad,ids,groups,names,nips,depts,poss,auto,sus,min,max,unknown:[...ids].filter(i=>!EM.has(i)).length};
 }
 async function handleFile(f){
   try{
@@ -125,7 +126,8 @@ function applyImport(){
   r.ids.forEach(id=>{if(!S.emps.find(e=>e.id===id)){S.emps.push({id,nip:r.nips[id]||'',name:r.names[id]||'Karyawan '+id,dept:r.depts[id]||'Belum diatur',pos:r.poss[id]||'',sched:r.auto.has(id)?'bergilir':'tetap',shift:S.set.shifts[0].id,pay:'Bulanan',rate:0,ot:false,off:false});newE++;newIds.push(id)}});
   let depN=0;S.emps.forEach(e=>{if(r.nips[e.id])e.nip=r.nips[e.id];const d=r.depts[e.id];if(d&&(!e.dept||e.dept==='Belum diatur')&&e.dept!==d){e.dept=d;depN++}const j=r.poss[e.id];if(j&&!e.pos)e.pos=j});
   let fixN=0;S.emps.forEach(e=>{const nm=r.names[e.id];if(nm&&(!e.name||e.name==='Karyawan '+e.id)){e.name=nm;fixN++}});
-  const EM=EMap();
+  const EM=EMap(),idset=new Set(r.ids);let cleanN=0;
+  Object.keys(S.att).forEach(k=>{const p=k.split('|');if(idset.has(p[0])&&p[1]>=r.min&&p[1]<=r.max&&!r.groups.has(k)){const o=S.att[k];if(o&&o.im&&!o.ov&&!o.shov){delete S.att[k];cleanN++}}});
   r.groups.forEach((g,k)=>{
     const id=k.split('|')[0],e=EM.get(id),old=S.att[k]||{},rec={...old,in:fromMin(g.a%1440),out:fromMin(g.b%1440),n:g.n,im:iid};
     if(g.b>=1440)rec.nd=1;else delete rec.nd;

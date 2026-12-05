@@ -52,17 +52,17 @@ const rekapData=()=>{const RD=rangeDays(),rows=S.emps.filter(matchQ).map(e=>({e,
   const body=rows.map(({e,o})=>[e.id,e.name,e.dept,e.pos,e.os||'Karyawan sendiri',rateOf(e),o.hadir,o.telat,o.izin,o.alpa,o.noscan,o.inc,Math.round(o.otMin/60*100)/100,Math.round(o.amt),Math.round(o.tj),Math.round(o.pot),Math.round(o.amt+o.tj-o.pot)]);
   const sum=i=>body.reduce((a,r)=>a+(+r[i]||0),0);
   const A=[['Periode',ui.from,ui.to],h,...body,[],['Total','','','','','',sum(6),sum(7),sum(8),sum(9),sum(10),sum(11),Math.round(sum(12)*100)/100,sum(13),sum(14),sum(15),sum(16)]];
-  const dh=['Nama','ID','Departemen','Penyedia','Tanggal','Hari','Status','Shift','Masuk','Pulang','Telat (menit)','Lembur dibayar (jam)','Estimasi lembur (Rp)','Tunjangan shift (Rp)','Potongan (Rp)','Keterangan'];
+  const dh=['Nama','ID','Departemen','Penyedia','Tanggal','Hari','Status','Shift','Masuk','Pulang','Telat (menit)','Lembur dibayar (jam)','Tarif/jam dipakai (Rp)','Estimasi lembur (Rp)','Tunjangan shift (Rp)','Potongan (Rp)','Keterangan'];
   const Dl=[dh];rows.forEach(({e})=>RD.forEach(ds=>{const i=dayInfo(e,ds),r=i.r;if(i.status==='—'||(i.status==='Libur'&&!r.in))return;
     const ket=i.status==='Tanpa scan'?'Belum dikonfirmasi (cek: libur, izin, atau alpa)':i.status==='Tidak lengkap'?'Scan hanya sekali (lupa scan masuk atau pulang)'+(i.pot?', dipotong '+rp(i.pot):''):r.ov?'Status diatur manual':'';
-    Dl.push([e.name,e.id,e.dept,e.os||'Karyawan sendiri',ds,HR[pd(ds).getDay()],i.status+(r.ov?' (manual)':''),i.sh.name,r.in||'',r.out&&r.n>1?r.out:'',i.late||'',Math.round(i.paid/60*100)/100,Math.round(i.amt),i.tj,i.pot,ket])}));
+    Dl.push([e.name,e.id,e.dept,e.os||'Karyawan sendiri',ds,HR[pd(ds).getDay()],i.status+(r.ov?' (manual)':''),i.sh.name,r.in||'',r.out&&r.n>1?r.out:'',i.late||'',Math.round(i.paid/60*100)/100,i.paid?i.rt:'',Math.round(i.amt),i.tj,i.pot,ket])}));
   return {A,Dl}};
 ACT.xlsrekap=()=>{const {A,Dl}=rekapData();
   if(!window.XLSX){copyText(A.map(r=>r.join('\t')).join('\n'),'Pustaka Excel belum termuat, data disalin: tempel di Excel');return}
   const ws=XLSX.utils.aoa_to_sheet(A);ws['!cols']=[{wch:8},{wch:28},{wch:18},{wch:18},{wch:18},{wch:13},{wch:7},{wch:7},{wch:14},{wch:6},{wch:11},{wch:13},{wch:13},{wch:19},{wch:19},{wch:15},{wch:30}];
   const fmt=(w,cols,r0)=>{const rg=XLSX.utils.decode_range(w['!ref']);for(let r=r0;r<=rg.e.r;r++)cols.forEach(c=>{const x=w[XLSX.utils.encode_cell({r,c})];if(x&&x.t==='n')x.z='#,##0'})};
   fmt(ws,[5,13,14,15,16],2);
-  const w2=XLSX.utils.aoa_to_sheet(Dl);w2['!cols']=[{wch:28},{wch:8},{wch:18},{wch:18},{wch:12},{wch:6},{wch:18},{wch:14},{wch:8},{wch:8},{wch:12},{wch:18},{wch:19},{wch:19},{wch:14},{wch:44}];fmt(w2,[12,13,14],1);
+  const w2=XLSX.utils.aoa_to_sheet(Dl);w2['!cols']=[{wch:28},{wch:8},{wch:18},{wch:18},{wch:12},{wch:6},{wch:18},{wch:14},{wch:8},{wch:8},{wch:12},{wch:18},{wch:16},{wch:19},{wch:19},{wch:14},{wch:44}];fmt(w2,[12,13,14,15],1);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Rekap');XLSX.utils.book_append_sheet(wb,w2,'Rincian harian');
   try{XLSX.writeFile(wb,'rekap-absensi-'+ui.from+'_sd_'+ui.to+'.xlsx');toast('File Excel dibuat (2 lembar: Rekap dan Rincian harian)')}catch(e){copyText(A.map(r=>r.join('\t')).join('\n'),'Tersalin, tempel di Excel')}};
 ACT.copyrekap=()=>{const {A}=rekapData();copyText(A.map(r=>r.join('\t')).join('\n'),'Tersalin, tempel di Excel')};

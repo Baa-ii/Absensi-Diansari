@@ -124,13 +124,13 @@ Object.assign(ACT,{
 });
 Object.assign(BIND,{
   showoff(t){ui.showOff=t.checked;ui.page=0;refresh()},
-  kdsched(t){const x=S.emps.find(y=>y.id===t.dataset.id);if(!x)return;x.sched=t.value;save();kDetSheet(x.id)},
+  kdsched(t){const x=S.emps.find(y=>y.id===t.dataset.id);if(!x)return;x.sched=t.value;save();if(t.value==='bergilir')toast('Bergilir. Impor ulang file finger agar jam shift malam terbaca benar.');kDetSheet(x.id)},
   kstat(t){ui.kstat=t.value;ui.showOff=t.value!=='aktif';ui.page=0;refresh()},
   sel(t){t.checked?ui.sel.add(t.dataset.id):ui.sel.delete(t.dataset.id);refresh()},
   emp(t){const x=S.emps.find(y=>y.id===t.dataset.id),f=t.dataset.f;if(!x)return;
     if(f==='ot')x.ot=t.checked;else if(f==='on')x.off=!t.checked;else if(f==='rate')x.rate=Math.max(0,+t.value||0);else if(f==='dept')x.dept=t.value.trim()||'Belum diatur';else x[f]=t.value;
     save();if(f==='dept'){const g=$('#deptsel');if(g)g.innerHTML=deptOpts(ui.dept);const dl=$('#deptlist');if(dl)dl.innerHTML=depts().filter(d=>d!=='Belum diatur').map(d=>`<option value="${esc(d)}">`).join('')}
-    if(['sched','on'].includes(f)){const y=window.scrollY;refresh();window.scrollTo(0,y)}},
+    if(f==='sched'&&t.value==='bergilir')toast('Bergilir. Impor ulang file finger agar jam shift malam terbaca benar.');if(['sched','on'].includes(f)){const y=window.scrollY;refresh();window.scrollTo(0,y)}},
   bkvend(t){if(t.value){const v=t.value==='_own'?'':t.value;S.emps.forEach(x=>{if(ui.sel.has(x.id))x.os=v});save();toast(ui.sel.size+' karyawan diubah');ui.sel=new Set();render()}},
   vendname(t){const i=+t.dataset.i,old=S.set.vendors[i],nu=t.value.trim();
     if(!nu||S.set.vendors.some((v,j)=>j!==i&&v.toLowerCase()===nu.toLowerCase())){toast(nu?'Nama penyedia sudah ada':'Nama tidak boleh kosong');t.value=old;return}
