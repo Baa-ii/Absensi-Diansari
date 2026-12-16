@@ -116,12 +116,18 @@ function weekShift(e,ds){
 }
 function dayInfo(e,ds){
   const r=S.att[e.id+'|'+ds]||{},rot=e.sched==='bergilir',hol=rot?false:isHoliday(ds);
-  const dw0=pd(ds).getDay(),wkSid=(rot&&!r.shov&&r.in&&(dw0===0||dw0===6))?weekShift(e,ds):null;
+  const dw0=pd(ds).getDay(),wkSid=(()=>{
+    /* hanya untuk minggu shift malam: Sabtu/Minggu siang yang masuk di minggu shift malam = hari libur shift malam (lembur). Awal giliran malam (masuk sore/malam) tetap ikut tebakan jam masuk. */
+    if(!(rot&&!r.shov&&r.in&&toMin(r.in)!=null&&(dw0===0||dw0===6)))return null;
+    const ws=weekShift(e,ds),wsh=ws&&S.set.shifts.find(x=>x.id===ws);if(!wsh||!isNight(wsh))return null;
+    const d0=detectShift(toMin(r.in),ds,e),dsh=d0&&S.set.shifts.find(x=>x.id===d0.id);
+    return (dsh&&!isNight(dsh))?ws:null})();
   const sid=rot?(r.shov||wkSid||(r.in&&toMin(r.in)!=null?detectShift(toMin(r.in),ds,e).id:r.sh)):null;const sh=(rot&&S.set.shifts.find(x=>x.id===sid))||shiftOf(e);
   const dow=pd(ds).getDay();
   /* mode hari: biasa | jam (Sabtu: jam biasa terbatas, sisanya lembur) | libur (masuk = lembur penuh) */
   let wm='biasa';
   if(rot){if(dow===6)wm=sh.sm||'biasa';else if(dow===0){const m=sh.mm||'biasa';wm=m==='ikut'?(satWorked(e,ds)?'libur':'biasa'):m}}else if(dow===6&&!hol)wm=sh.sm||'biasa';
+  if(wkSid&&(dow===0||dow===6))wm='libur';
   const night=isNight(sh),inM=toMin(r.in),outM=toMin(r.out)+(r.nd?1440:0),sEnd=toMin(sh.end)+(night?1440:0);
   const complete=r.n>1&&inM!=null&&outM-inM>=30;
   let status,late=0;
