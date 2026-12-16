@@ -106,9 +106,18 @@ function detectShift(t,ds,e){
 }
 /* Minggu 'ikut Sabtu': karyawan masuk Sabtu (ada scan) hari sebelumnya? */
 function satWorked(e,ds){const d=pd(ds);d.setDate(d.getDate()-1);const r=S.att[e.id+'|'+dstr(d)];return !!(r&&r.in)}
+/* shift akhir pekan (bergilir) mengikuti shift hari kerja minggu itu (Senin-Jumat), bukan jam masuk akhir pekan */
+function weekShift(e,ds){
+  const d=pd(ds),dw=d.getDay();d.setDate(d.getDate()-(dw===0?6:dw-1));
+  const cnt={};let best=null,bn=0;
+  for(let i=0;i<5;i++){const k=dstr(d);d.setDate(d.getDate()+1);const x=S.att[e.id+'|'+k];if(!x||!x.in||toMin(x.in)==null)continue;
+    const id=x.shov||detectShift(toMin(x.in),k,e).id;cnt[id]=(cnt[id]||0)+1;if(cnt[id]>=bn){bn=cnt[id];best=id}}
+  return best;
+}
 function dayInfo(e,ds){
   const r=S.att[e.id+'|'+ds]||{},rot=e.sched==='bergilir',hol=rot?false:isHoliday(ds);
-  const sid=rot?(r.shov||(r.in&&toMin(r.in)!=null?detectShift(toMin(r.in),ds,e).id:r.sh)):null;const sh=(rot&&S.set.shifts.find(x=>x.id===sid))||shiftOf(e);
+  const dw0=pd(ds).getDay(),wkSid=(rot&&!r.shov&&r.in&&(dw0===0||dw0===6))?weekShift(e,ds):null;
+  const sid=rot?(r.shov||wkSid||(r.in&&toMin(r.in)!=null?detectShift(toMin(r.in),ds,e).id:r.sh)):null;const sh=(rot&&S.set.shifts.find(x=>x.id===sid))||shiftOf(e);
   const dow=pd(ds).getDay();
   /* mode hari: biasa | jam (Sabtu: jam biasa terbatas, sisanya lembur) | libur (masuk = lembur penuh) */
   let wm='biasa';
@@ -139,7 +148,7 @@ function dayInfo(e,ds){
     else paid=Math.floor(Math.min(ot,dur(spl))/30)*30;
   }
   const pot=(status==='Tidak lengkap'&&ds<TODAY)?(+S.set.pot||0):0;
-  let un=false;if(rot&&r.in&&!r.shov){const st=[toMin(sh.start)];if(dow===6&&sh.sm==='jam'&&sh.sa)st.push(toMin(sh.sa));un=Math.min(...st.map(m=>Math.abs(((inM-m+720)%1440+1440)%1440-720)))>120}
+  let un=false;if(rot&&r.in&&!r.shov&&!wkSid){const st=[toMin(sh.start)];if(dow===6&&sh.sm==='jam'&&sh.sa)st.push(toMin(sh.sa));un=Math.min(...st.map(m=>Math.abs(((inM-m+720)%1440+1440)%1440-720)))>120}
   return {r,hol,sh,rot,wm,status,late,ot,spl,paid,flag,tj,pot,un,rt:rateFor(spl,e),amt:paid/60*rateFor(spl,e)};
 }
 /* hari kerja tanpa scan karyawan bergilir yang belum dikonfirmasi */
