@@ -44,9 +44,18 @@ function impBox(){
       <label class="f">Jam terpisah (opsional)<select data-bind="map" data-k="tm">${colOpts(im,im.map.tm,'Tidak ada')}</select></label></div>
     ${r?`<div class="stats"><div class="stat"><b>${r.valid}</b><span>Scan terbaca</span></div><div class="stat ${r.bad?'w':''}"><b>${r.bad}</b><span>Baris dilewati</span></div><div class="stat"><b>${r.ids.size}</b><span>Karyawan</span></div><div class="stat ${r.unknown?'w':''}"><b>${r.unknown}</b><span>ID belum terdaftar</span></div><div class="stat"><b>${r.groups.size}</b><span>Hari-orang</span></div></div>
     ${im.wide?'<p class="sub">Format dengan kolom Scan 1\u20134 terdeteksi: setiap kolom Scan dibaca sebagai satu scan. Kolom ID/PIN dipakai sebagai ID karyawan; ganti di pilihan ID bila daftar karyawan Anda memakai kolom lain (misalnya NIP).</p>':''}${r.auto&&r.auto.size?`<p class="sub">${r.auto.size} karyawan baru ditandai <b>bergilir</b> berdasarkan NIP (bukan kantor) atau pola jam scan. Karyawan dengan NIP angka saja atau ADM otomatis menjadi orang kantor (jadwal tetap, shift Kantor). Semua bisa diubah di menu Karyawan.</p>`:''}${r.sus&&r.sus.length?`<p class="sub" style="color:var(--bad)"><b>Cek jadwal:</b> ${r.sus.slice(0,8).map(esc).join(', ')}${r.sus.length>8?' dan '+(r.sus.length-8)+' lainnya':''} berstatus Tetap, tetapi pola scan-nya terlihat seperti shift malam. Ubah ke Bergilir di menu Karyawan dulu, lalu impor lagi, supaya jam masuk malam dan pulang pagi dipasangkan benar.</p>`:''}<p class="sub">Periode ${r.min?fmtDate(r.min)+' sampai '+fmtDate(r.max):'—'}. Masuk = scan pertama, pulang = scan terakhir; scan tunggal ditandai "Tidak lengkap". Untuk karyawan shift malam dan bergilir, scan dikelompokkan per giliran kerja dan shift ditentukan dari jam masuk.${r.unknown?' ID yang belum terdaftar ditambahkan sebagai karyawan baru dengan jadwal tetap Kantor. Sebaiknya impor daftar karyawan dulu.':''}</p>
-    <div class="tools"><button class="btn primary" data-act="applyimp" ${r.valid?'':'disabled'}>Terapkan ke absensi</button><button class="btn" data-act="cancelimp">Batal</button></div>`:''}
+    ${confBox(im,r)}<div class="tools"><button class="btn primary" data-act="applyimp" ${r.valid&&!(r.conf||[]).some(c=>!im.dec[c.id])?'':'disabled'}>Terapkan ke absensi</button><button class="btn" data-act="cancelimp">Batal</button></div>`:''}
   </section>`;
 }
+function confBox(im,r){
+  const c=r.conf||[];if(!c.length)return '';const left=c.filter(x=>!im.dec[x.id]).length;
+  const opt=(x,v,t)=>`<option value="${v}" ${im.dec[x.id]===v?'selected':''}>${t}</option>`;
+  return `<div class="panel pad" style="border:1px solid var(--bad);display:flex;flex-direction:column;gap:10px"><div><b style="color:var(--bad)">Cek ${c.length} PIN: PIN sama, tapi orangnya mungkin berbeda</b><p class="sub" style="margin:4px 0 0">Nama di file tidak sama dengan nama di web (atau karyawannya nonaktif tapi ada scan). Pilih untuk tiap PIN. Tombol Terapkan aktif setelah semua dipilih${left?` (sisa ${left})`:''}.</p></div>
+  <div class="scroll"><table><thead><tr><th>PIN</th><th>Di web</th><th>Di file</th><th>Pilihan</th></tr></thead><tbody>${c.map(x=>`<tr><td class="mono">${esc(x.id)}</td><td>${esc(x.web)}<br><span class="muted mono">NIP ${esc(x.wnip||'-')}</span></td><td>${esc(x.file||'-')}${x.sim?' <span class="pill warn">mirip</span>':''}${x.why==='nonaktif'?' <span class="pill bad">nonaktif</span>':''}<br><span class="muted mono">NIP ${esc(x.fnip||'-')}</span></td><td><select data-bind="impdec" data-id="${esc(x.id)}" aria-label="Pilihan PIN ${esc(x.id)}"><option value="">Pilih…</option>${opt(x,'same','Orang yang sama'+(x.why==='nama'?' (nama diperbarui)':''))}${opt(x,'new','Orang baru (yang lama diarsipkan)')}${opt(x,'skip','Lewati PIN ini')}</select></td></tr>`).join('')}</tbody></table></div>
+  <div class="tools"><button class="btn sm" data-act="impsame">Semua yang mirip: orang yang sama</button></div></div>`;
+}
+BIND.impdec=t=>{ui.imp.dec[t.dataset.id]=t.value;$('#impbox').innerHTML=impBox()};
+ACT.impsame=()=>{(ui.imp.res.conf||[]).forEach(x=>{if(x.sim)ui.imp.dec[x.id]='same'});$('#impbox').innerHTML=impBox()};
 const DT=/\d{4}[-\/]\d{1,2}[-\/]\d{1,2}|\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}/,TM=/\d{1,2}:\d{2}/;
 function parseDT(s){
   s=String(s).trim();let m=s.match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/),y,mo,d;
@@ -113,6 +122,12 @@ function analyze(){
   let min='',max='';groups.forEach((g,k)=>{const d=k.split('|')[1];if(!min||d<min)min=d;if(!max||d>max)max=d});
   const sus=[];plain.forEach(id=>{let c=0;groups.forEach((g,k)=>{if(k.split('|')[0]===id&&((g.b-g.a>870)||(g.a===g.b&&g.a>=1200)))c++});if(c>=2){const x=EM.get(id);sus.push((x&&x.name)||id)}});
   im.res={valid,bad,ids,groups,names,nips,depts,poss,auto,sus,min,max,unknown:[...ids].filter(i=>!EM.has(i)).length};
+  {const nz=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,''),lev=(a,b)=>{const m=a.length,n=b.length,d=Array.from({length:m+1},(_,i)=>[i]);for(let j=1;j<=n;j++)d[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n]};
+   const conf=[];ids.forEach(id=>{const e=EM.get(id);if(!e)return;const fn=names[id]||'',wn=e.name||'';
+     const blank=!wn||wn==='Karyawan '+id,diff=fn&&!blank&&nz(fn)!==nz(wn);
+     if(diff){const a=nz(fn),b=nz(wn);conf.push({id,web:wn,file:fn,wnip:e.nip||'',fnip:nips[id]||'',sim:lev(a,b)<=Math.max(2,Math.round(Math.min(a.length,b.length)*0.2)),why:'nama'})}
+     else if(e.off&&!e.arsip)conf.push({id,web:wn,file:fn||wn,wnip:e.nip||'',fnip:nips[id]||'',sim:false,why:'nonaktif'})});
+   im.res.conf=conf;im.dec=im.dec||{}}
 }
 async function handleFile(f){
   try{
@@ -122,9 +137,15 @@ async function handleFile(f){
   $('#impbox').innerHTML=impBox();
 }
 function applyImport(){
-  const r=ui.imp.res;let newE=0;const iid='i'+Date.now().toString(36),newIds=[];
+  const r=ui.imp.res;let newE=0;
+  const dec=ui.imp.dec||{},skipN=[],archN=[],sameN=[];
+  (r.conf||[]).forEach(c=>{const d=dec[c.id];
+    if(d==='skip'){skipN.push(c.id);r.ids.delete(c.id);[...r.groups.keys()].forEach(k=>{if(k.split('|')[0]===c.id)r.groups.delete(k)})}
+    else if(d==='new'){archiveEmp(c.id);archN.push(c.id)}
+    else if(d==='same'){const x=S.emps.find(y=>y.id===c.id);if(x&&c.why==='nama'&&c.file){x.name=c.file;sameN.push(c.id)}}});
+  const iid='i'+Date.now().toString(36),newIds=[];
   r.ids.forEach(id=>{if(!S.emps.find(e=>e.id===id)){S.emps.push({id,nip:r.nips[id]||'',name:r.names[id]||'Karyawan '+id,dept:r.depts[id]||'Belum diatur',pos:r.poss[id]||'',sched:r.auto.has(id)?'bergilir':'tetap',shift:S.set.shifts[0].id,pay:'Bulanan',rate:0,ot:false,off:false});newE++;newIds.push(id)}});
-  let depN=0;S.emps.forEach(e=>{if(r.nips[e.id])e.nip=r.nips[e.id];const d=r.depts[e.id];if(d&&(!e.dept||e.dept==='Belum diatur')&&e.dept!==d){e.dept=d;depN++}const j=r.poss[e.id];if(j&&!e.pos)e.pos=j});
+  let depN=0,nipN=0;S.emps.forEach(e=>{if(r.nips[e.id]&&e.nip!==r.nips[e.id]){e.nip=r.nips[e.id];nipN++}const d=r.depts[e.id];if(d&&(!e.dept||e.dept==='Belum diatur')&&e.dept!==d){e.dept=d;depN++}const j=r.poss[e.id];if(j&&!e.pos)e.pos=j});
   let fixN=0;S.emps.forEach(e=>{const nm=r.names[e.id];if(nm&&(!e.name||e.name==='Karyawan '+e.id)){e.name=nm;fixN++}});
   const EM=EMap(),idset=new Set(r.ids);let cleanN=0;
   Object.keys(S.att).forEach(k=>{const p=k.split('|');if(idset.has(p[0])&&p[1]>=r.min&&p[1]<=r.max&&!r.groups.has(k)){const o=S.att[k];if(o&&o.im&&!o.ov&&!o.shov){delete S.att[k];cleanN++}}});
@@ -136,19 +157,30 @@ function applyImport(){
   });
   (S.imports=S.imports||[]).unshift({id:iid,file:ui.imp.file,at:new Date().toLocaleString('id-ID'),rows:r.valid,days:r.groups.size,newEmps:newE,newIds});
   ui.day=r.max;ui.from=r.max.slice(0,7)+'-01';ui.to=r.max;S.emps.sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
-  save();ui.imp=null;render();toast(`Impor selesai: ${r.groups.size} hari-orang${fixN?', '+fixN+' nama diperbarui':''}${depN?', '+depN+' departemen diisi':''}`);
+  save();ui.imp=null;render();impSummary({days:r.groups.size,rows:r.valid,newIds,nipN,fixN,depN,archN,skipN,sameN});
 }
+function impSummary(o){
+  const nm=id=>{const e=S.emps.find(x=>x.id===id);return esc(e?e.name+' ('+id+')':id)};
+  const lst=a=>a.slice(0,12).map(nm).join(', ')+(a.length>12?' dan '+(a.length-12)+' lainnya':'');
+  modal(`<div class="tb" style="padding:0"><h1>Impor selesai</h1><button class="btn" data-act="closemodal">Tutup</button></div>
+  <p>${o.days} hari-orang dari ${o.rows} scan masuk ke absensi.</p>
+  <ul style="margin:0 0 10px 18px;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px">
+  <li><b>${o.newIds.length}</b> karyawan baru ditambahkan${o.newIds.length?': '+lst(o.newIds):''}.</li>
+  <li>Data karyawan lama yang berubah: NIP <b>${o.nipN}</b> orang, kolom kosong terisi <b>${o.fixN+o.depN}</b>${o.sameN.length?', nama diperbarui <b>'+o.sameN.length+'</b>':''}. Departemen, shift, jadwal, penyedia, kelompok gaji, tarif, dan status lembur yang sudah ada <b>tidak disentuh</b>.</li>
+  ${o.archN.length?`<li>Diarsipkan karena PIN dipakai orang baru: ${o.archN.length} (ID lama jadi "...-lama", nonaktif, riwayat absensi ikut).</li>`:''}
+  ${o.skipN.length?`<li>PIN dilewati: ${o.skipN.map(esc).join(', ')}.</li>`:''}</ul>
+  ${o.newIds.length?'<p class="sub">Karyawan baru berstatus departemen "Belum diatur" dan tarif umum. Atur di menu Karyawan.</p>':''}`)}
 ACT.applyimp=()=>applyImport();
 ACT.delimp=a=>{const m=(S.imports||[]).find(x=>x.id===a.dataset.id);if(!m)return;ui.dimp=m.id;
   const n=Object.keys(S.att).filter(k=>S.att[k].im===m.id).length;
   modal(`<div class="tb" style="padding:0"><h1>Hapus impor ini?</h1></div><p style="color:var(--muted);font-size:14px">File <b>${esc(m.file)}</b> (${esc(m.at)}). Jam scan dari impor ini dihapus: <b>${n}</b> hari-orang. Status manual (izin, dll) tetap. Jika tanggal yang sama pernah diimpor sebelumnya, jam lamanya ikut hilang, impor ulang file lama bila perlu.</p>
-  ${(m.newIds||[]).length?`<label class="f" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="dimp-emp" checked> Hapus juga ${(m.newIds||[]).length} karyawan baru dari impor ini (jika tidak punya absensi lain)</label>`:''}
+  ${(m.newIds||[]).length?`<label class="f" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="dimp-emp"> Hapus juga karyawan baru dari impor ini (hanya yang masih "Belum diatur", tarif umum, dan tidak punya absensi lain; yang sudah Anda atur tidak dihapus)</label>`:''}
   <label class="f">Ketik HAPUS untuk melanjutkan<input type="text" id="dz-conf" data-bind="delconf" autocomplete="off"></label>
   <div class="tools" style="justify-content:flex-end"><button class="btn" data-act="closemodal">Batal</button><button class="btn bad" id="del-go" data-act="delimpgo" disabled>Hapus impor</button></div>`)};
 BIND.delconf=t=>{$('#del-go').disabled=t.value.trim()!=='HAPUS'};
 ACT.delimpgo=()=>{const id=ui.dimp,m=(S.imports||[]).find(x=>x.id===id);if(!m)return;let n=0;
   Object.keys(S.att).forEach(k=>{const r=S.att[k];if(r.im!==id)return;n++;['in','out','n','nd','sh','un','im'].forEach(f=>delete r[f]);if(!Object.keys(r).length)delete S.att[k]});
-  let en=0;const cb=$('#dimp-emp');if(cb&&cb.checked)(m.newIds||[]).forEach(eid=>{if(!Object.keys(S.att).some(k=>k.split('|')[0]===eid)){const i=S.emps.findIndex(e=>e.id===eid);if(i>=0){S.emps.splice(i,1);en++}}});
+  let en=0;const cb=$('#dimp-emp');if(cb&&cb.checked)(m.newIds||[]).forEach(eid=>{if(!Object.keys(S.att).some(k=>k.split('|')[0]===eid)){const i=S.emps.findIndex(e=>e.id===eid),x=S.emps[i];if(i>=0&&x.dept==='Belum diatur'&&!x.rate&&!x.ot&&!x.os){S.emps.splice(i,1);en++}}});
   S.imports=S.imports.filter(x=>x.id!==id);ui.dimp=null;save();layer().innerHTML='';render();toast(`Impor dihapus: ${n} hari-orang${en?', '+en+' karyawan':''}`)};
 ACT.cancelimp=()=>{ui.imp=null;$('#impbox').innerHTML=''};
 BIND.map=t=>{ui.imp.map[t.dataset.k]=+t.value;analyze();$('#impbox').innerHTML=impBox()};

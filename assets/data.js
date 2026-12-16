@@ -184,3 +184,13 @@ async function readRows(f){
   }
   return parseText(await f.text());
 }
+
+/* arsipkan karyawan: ID diganti "<id>-lama", nonaktif; absensi dan SPL ikut pindah ke ID baru supaya PIN lama bisa dipakai orang baru */
+function archiveEmp(id){
+  const ex=new Set(S.emps.map(e=>e.id));let n=1,nid;
+  do{nid=id+'-lama'+(n>1?n:'');n++}while(ex.has(nid));
+  const e=S.emps.find(x=>x.id===id);if(e){e.id=nid;e.off=true;e.arsip=1}
+  Object.keys(S.att).forEach(k=>{if(k.startsWith(id+'|')){S.att[nid+k.slice(id.length)]=S.att[k];delete S.att[k]}});
+  S.spl.forEach(s=>{if((s.emps||[]).includes(id)){s.emps=s.emps.map(x=>x===id?nid:x);['rates','tots'].forEach(f=>{if(s[f]&&s[f][id]!=null){s[f][nid]=s[f][id];delete s[f][id]}})}});
+  return nid;
+}

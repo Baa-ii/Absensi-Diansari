@@ -67,7 +67,8 @@ function kDetSheet(id){
   ${e.sched==='bergilir'?'':`<label class="f">Shift tetap<select data-bind="emp" data-f="shift" data-id="${ei}">${S.set.shifts.map(s=>`<option value="${s.id}" ${s.id===e.shift?'selected':''}>${esc(s.name)}${s.dept?' \u00b7 '+esc(s.dept):''}</option>`).join('')}</select></label>`}
   <label class="f">Kelompok gaji<select data-bind="emp" data-f="pay" data-id="${ei}">${PAYS.map(p=>`<option ${p===e.pay?'selected':''}>${p}</option>`).join('')}</select></label>
   <label class="f">Tarif lembur/jam<input type="number" min="0" step="500" data-bind="emp" data-f="rate" data-id="${ei}" value="${e.rate||''}" placeholder="${S.set.rate}"></label></div>
-  <button class="btn" data-act="kopen" data-id="${ei}">Lihat absensi ${esc(e.name)}</button>`);
+  <button class="btn" data-act="kopen" data-id="${ei}">Lihat absensi ${esc(e.name)}</button>
+  <button class="btn bad" data-act="kdel" data-id="${ei}">Hapus / arsipkan karyawan ini</button>`);
 }
 function vendModal(){
   const vs=S.set.vendors;
@@ -118,9 +119,16 @@ Object.assign(ACT,{
   delall(){if(($('#del-conf')||{}).value!=='HAPUS')return;const n=S.emps.length;S.emps=[];ui.sel=new Set();layer().innerHTML='';save();render();toast(`${n} karyawan dihapus. Absensi dan SPL tetap tersimpan.`)},
   delselmodal(){const n=ui.sel.size;if(!n){toast('Pilih karyawan dulu');return}
     modal(`<div class="tb" style="padding:0"><h1>Hapus ${n} karyawan?</h1><button class="btn" data-act="closemodal">Tutup</button></div>
-    <p>Data scan dan SPL mereka tetap tersimpan, tapi tidak tampil lagi di daftar dan rekap. Karyawan yang sudah resign lebih baik dinonaktifkan. Penghapusan tidak bisa dibatalkan.</p>
-    <div class="tools" style="justify-content:flex-end"><button class="btn" data-act="closemodal">Batal</button><button class="btn bad" data-act="delsel">Hapus ${n} karyawan</button></div>`)},
-  delsel(){const n=ui.sel.size;S.emps=S.emps.filter(e=>!ui.sel.has(e.id));ui.sel=new Set();layer().innerHTML='';save();render();toast(n+' karyawan dihapus')},
+    <label class="f">Pilih tindakan<select id="dmode"><option value="arsip">Arsipkan (disarankan untuk yang resign): ID diganti "...-lama", nonaktif, riwayat tersimpan; PIN lama bebas dipakai orang baru</option><option value="hapus">Hapus dari daftar saja (absensi tetap tersimpan; menempel lagi bila PIN sama diimpor)</option><option value="hapusabs">Hapus beserta absensi dan SPL-nya (tidak bisa dibatalkan)</option></select></label>
+    <label class="f">Ketik HAPUS (wajib hanya untuk "beserta absensi")<input type="text" id="del-conf" autocomplete="off"></label>
+    <div class="tools" style="justify-content:flex-end"><button class="btn" data-act="closemodal">Batal</button><button class="btn bad" data-act="delsel">Lanjutkan untuk ${n} karyawan</button></div>`)},
+  kdel(a){ui.sel=new Set([a.dataset.id]);layer().innerHTML='';ACT.delselmodal()},
+  delsel(){const mode=($('#dmode')||{}).value||'arsip',ids=[...ui.sel],n=ids.length;
+    if(mode==='hapusabs'&&($('#del-conf')||{}).value!=='HAPUS'){toast('Ketik HAPUS dulu untuk menghapus beserta absensi');return}
+    if(mode==='arsip')ids.forEach(id=>archiveEmp(id));
+    else{const set=new Set(ids);S.emps=S.emps.filter(e=>!set.has(e.id));
+      if(mode==='hapusabs'){Object.keys(S.att).forEach(k=>{if(set.has(k.split('|')[0]))delete S.att[k]});S.spl.forEach(s=>{s.emps=(s.emps||[]).filter(x=>!set.has(x))})}}
+    ui.sel=new Set();layer().innerHTML='';save();render();toast(n+' karyawan '+(mode==='arsip'?'diarsipkan (nonaktif)':'dihapus'))},
 });
 Object.assign(BIND,{
   showoff(t){ui.showOff=t.checked;ui.page=0;refresh()},
